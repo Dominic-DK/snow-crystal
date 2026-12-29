@@ -1,0 +1,3 @@
+// 시험을 한꺼번에 돌린다. 계산 시험은 함께, 화면 시험은 둘씩, 속도 시험은 다른 것이 끝난 뒤 혼자
+import { spawn } from 'node:child_process'; import path from 'node:path'; const run = f => new Promise(done => { const p = spawn('node', [path.join(import.meta.dirname, f + '.mjs')]); let out = ''; p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d); p.on('exit', c => { console.log(`\n── ${f} ${c ? '실패' : '통과'}\n${c ? out : out.split('\n').filter(l => l.startsWith('통과')).length + '가지'}`); done(c); }); });
+const codes = []; for (const g of [['molecules', 'live'], ['diagram'], ['facts'], ['link', 'controls'], ['page', 'spine'], ['edge'], ['wall', 'move'], ['dry'], ['perf']]) codes.push(...await Promise.all(g.map(run))); process.exit(codes.some(Boolean) ? 1 : 0);

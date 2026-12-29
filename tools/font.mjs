@@ -1,0 +1,4 @@
+// 페이지에 나오는 글자만 추려 글꼴을 줄인다.  node tools/font.mjs 원본글꼴.ttf   (Noto Sans KR, OFL)
+import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
+const root = path.resolve(import.meta.dirname, '..'), text = ['page.html', 'about.html', 'app.js', 'chart.js'].map(f => fs.readFileSync(path.join(root, 'src', f), 'utf8').replace(/^\s*\/\/.*$/gm, '')).join(''), set = [...new Set(text + '0123456789.,−%°µ ')].filter(c => c >= ' ').join(''), out = path.join(root, 'assets/snow.woff2'); fs.mkdirSync(path.dirname(out), { recursive: true });
+const list = path.join(root, 'assets/.글자'); fs.writeFileSync(list, set); execFileSync('uv', ['run', '--quiet', '--with', 'fonttools', '--with', 'brotli', 'pyftsubset', process.argv[2], `--text-file=${list}`, '--flavor=woff2', '--layout-features=*', `--output-file=${out}`], { stdio: 'inherit' }); fs.rmSync(list); console.log(`글자 ${[...set].length}개, ${(fs.statSync(out).size / 1024).toFixed(0)} KB`);

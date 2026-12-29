@@ -1,0 +1,4 @@
+node_modules/
+.hyper-goal/
+# 견주어 보느라 남의 사진을 함께 넣은 그림이 들어 있다. 올리지 않는다
+shots/

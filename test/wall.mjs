@@ -1,0 +1,31 @@
+// 얼음이 있어야 할 자리에 바탕이 비치는지(구멍) 센다. 화면과 따로, 빛을 아주 잘게 옮겨 가며 얼음에 닿는 자리를 셈해 견준다.
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { chromium } from 'playwright'; import { wasm } from '../tools/wasm.mjs';
+const root = path.resolve(import.meta.dirname, '..'), type = { '.js': 'text/javascript', '.wasm': 'application/wasm' }; wasm('flake'); let bad = 0; const ok = (y, name, more = '') => { console.log(`${y ? '통과' : '실패'}  ${name}${more ? '  (' + more + ')' : ''}`); if (!y) bad++; };
+const page = `<!doctype html><meta charset="utf-8"><canvas id="c"></canvas><script type="module">
+import { grower } from '/src/grow.js'; import { Ice, turned } from '/src/ice.js'; import { excessOf } from '/src/climate.js';
+const half = x => { const e = x >> 10 & 31, f = x & 1023, v = e ? 2 ** (e - 15) * (1 + f / 1024) : 2 ** -14 * f / 1024; return x & 0x8000 ? -v : v; }, W = 720, H = 660, c = document.getElementById('c'); c.width = W; c.height = H; const ice = new Ice(c), g = await grower(await (await fetch('/src/flake.wasm')).arrayBuffer(), 600);
+window.holes = (plan, turns) => {
+  g.reset(1, plan[0][0], excessOf(plan[0][1], plan[0][0])); for (const [t, p, n] of plan) for (let i = 0; i < n; i++) if (!g.tick(t, excessOf(p, t))) break;
+  const m = g.map(1100), N = m.NU, D = new Float32Array(N * m.NV), Z = new Float32Array(N * m.NV); for (let i = 0; i < D.length; i++) { D[i] = half(m.m0[i * 4]); Z[i] = m.peak - half(m.m0[i * 4 + 2]); } const cut = m.split || 0, A = new Float32Array(D.length), B = new Float32Array(D.length); if (cut) for (let i = 0; i < D.length; i++) { A[i] = half(m.m0[i * 4 + 3]); B[i] = m.m1 ? half(m.m1[i * (m.m1.length / D.length)]) : 0; }
+  // 그 자리가 틀림없이 얼음 속인지. 둥글린 모서리와 잔무늬만큼은 봐준다
+  const inside = (x, y, z) => { x = Math.abs(x); y = Math.abs(y); let k = Math.max(0, -.8660254 * x + .5 * y); x += 2 * k * .8660254; y -= k; k = Math.max(0, -.5 * x + .8660254 * y); x += k; y -= 2 * k * .8660254; const u = x * .8660254 + y * .5, v = x * .5 - y * .8660254, X = Math.round(u / m.px + 3.5), Y = Math.round(v / m.px + 3.5); if (X < 1 || Y < 0 || X > N - 2 || Y > m.NV - 2) return false; const i = Y * N + X; return D[i] > .5 && Math.abs(z) < Z[i] - 2.2 - m.tip * .006 && !(cut && A[i] < cut + 2 && Math.abs(z) < B[i] + 2); };
+  ice.load(m); ice.target(W, H); let must = 0, miss = 0; const wide = Math.max(m.half, m.peak * 1.15) * 1.12, gl = ice.g, back = q => { const L = { mid: [.020, .050, .15], edge: [.003, .008, .03], fall: [0, 1.4, -.1, .15] }, r = Math.hypot(q[0] - L.fall[2], q[1] - L.fall[3]), t = Math.min(1, Math.max(0, (r - L.fall[0]) / (L.fall[1] - L.fall[0]))), s = t * t * (3 - 2 * t); return L.mid.map((a, i) => a + (L.edge[i] - a) * s); };
+  for (const turn of turns) {
+    const rot = turned(...turn); ice.n = 0; ice.add({ rot, wide, lens: 0 }, 6); const px = new Float32Array(W * H * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, ice.F); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, px);
+    const to = v => [rot[0] * v[0] + rot[1] * v[1] + rot[2] * v[2], rot[3] * v[0] + rot[4] * v[1] + rot[5] * v[2], rot[6] * v[0] + rot[7] * v[1] + rot[8] * v[2]], E = m.half, P = m.peak + 1;
+    for (let y = 3; y < H; y += 6) for (let x = 3; x < W; x += 6) {
+      const q = [(2 * x + 1 - W) / H, (2 * y + 1 - H) / H], cam = [0, 0, wide * 5], w = [q[0] * wide, q[1] * wide, 0], l = Math.hypot(w[0], w[1], cam[2]), a = to(cam), d = to([w[0] / l, w[1] / l, -cam[2] / l]); let n = -1e9, f = 1e9; for (let k = 0; k < 3; k++) { const b = k < 2 ? E : P, i = 1 / (d[k] + 1e-9), u = (-b - a[k]) * i, v = (b - a[k]) * i; n = Math.max(n, Math.min(u, v)); f = Math.min(f, Math.max(u, v)); }
+      let run = 0; for (let t = n; t < f && run < 5; t += .12) run = inside(a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t) ? run + 1 : 0; if (run < 5) continue; must++;
+      const o = (y * W + x) * 4, b = back(q); if (Math.abs(px[o] - b[0]) < b[0] * .012 && Math.abs(px[o + 1] - b[1]) < b[1] * .012 && Math.abs(px[o + 2] - b[2]) < b[2] * .012) miss++;
+    }
+  }
+  return { must, miss, tip: m.tip, peak: Math.round(m.peak), err: gl.getError() };
+};
+window.ready = true;</` + `script>`;
+const srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x').pathname; if (u === '/') return r.writeHead(200, { 'content-type': 'text/html' }).end(page); const f = path.join(root, u); if (!f.startsWith(root) || !fs.existsSync(f)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': type[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); }).listen(0, '127.0.0.1'); await new Promise(r => srv.once('listening', r));
+const br = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), pg = await br.newPage(); pg.on('pageerror', e => ok(false, '오류', e.message)); await pg.goto(`http://127.0.0.1:${srv.address().port}/`); await pg.waitForFunction(() => window.ready);
+const star = [-14.8, 109, 260], turns = [[-24, 14, 6], [-66, 10, 6], [-80, 10, 6], [-118, 24, 10]];
+for (const [name, plan] of [['별 → 영하 5.2도 106%', [star, [-5.2, 106, 200]]], ['별 → 영하 5.2도 108%', [star, [-5.2, 108, 120]]], ['별 → 영하 5도 103%', [star, [-5, 103, 200]]], ['별 → 영하 6도 107%', [star, [-6, 107, 200]]], ['별 → 영하 8도 107%', [star, [-8, 107, 200]]], ['별 → 영하 8도 110%', [star, [-8, 110, 300]]], ['별 → 영하 28도 148%', [star, [-28, 148, 200]]], ['별 → 영하 30도 144%', [star, [-30, 144, 60]]], ['어린 판 → 바늘', [[-12, 106, 60], [-5.2, 108, 200]]], ['바늘', [[-5.2, 108, 500]]], ['속이 빈 기둥', [[-8, 107, 500]]], ['기둥 → 판(모자 쓴 기둥)', [[-6, 105, 150], [-15, 110, 220]]], ['긴 기둥 → 별(모자 쓴 기둥)', [[-30.9, 174.3, 135], [-4.7, 107.85, 312], [-15, 119.59, 100]]], ['기둥이 줄었다가 판', [[-27.6, 162.76, 163], [-27.9, 92.54, 26], [-16.6, 121.41, 179]]], ['기둥 → 넓은 모자', [[-8.2, 106.36, 271], [-9.9, 105.73, 97], [-19.8, 128.14, 209], [-18.7, 106.32, 150]]], ['별', [[-14.8, 109, 700]]]]) {
+  const r = await pg.evaluate(a => holes(...a), [plan, turns]); ok(r.must > 300 && r.miss <= r.must * .002 && !r.err, `${name}: 얼음이 있어야 할 자리에 구멍이 없다`, `${r.must}자리 가운데 ${r.miss}자리, 반지름 ${r.tip} 높이 ${r.peak}칸`);
+}
+await br.close(); srv.close(); console.log(bad ? `\n${bad}가지 실패` : '\n모두 통과'); process.exit(bad ? 1 : 0);

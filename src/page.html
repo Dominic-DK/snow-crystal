@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050d2a">
+<title>눈결정이 자라는 곳</title>
+<meta name="description" content="물 분자가 얼음에 붙고, 온도와 습도에 따라 눈결정이 자라는 과정을 그 자리에서 계산해 보여 준다.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="눈결정이 자라는 곳">
+<meta property="og:description" content="온도와 습도를 바꾸면 자라는 눈결정의 모양이 달라진다. 물 분자가 붙고 떠나는 모습까지 볼 수 있다.">
+<meta property="og:url" content="https://dominic-dk.github.io/snow-crystal/">
+<meta property="og:image" content="https://dominic-dk.github.io/snow-crystal/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<style>/*CSS*/</style>
+</head>
+<body class="intro">
+<canvas id="gl" aria-label="자라는 눈결정. 끌면 돌아가고, 두드리면 그 자리의 분자를 본다" role="img"></canvas>
+<div id="veil"></div>
+<svg id="wire" aria-hidden="true"><circle r="7"/><line/></svg>
+<button id="lens" aria-label="분자 화면으로 바꾸기"><span></span></button>
+<header><h1>눈결정이 자라는 곳</h1><button id="ask" aria-label="무엇을 계산했나">?</button></header>
+<p id="say" aria-live="polite"></p>
+<section id="air" aria-label="공기">
+  <div id="read">
+    <p><small>온도</small><output id="oT">−15.0°</output><span class="nudge"><button tabindex="-1" aria-label="온도 올리기"></button><button tabindex="-1" aria-label="온도 내리기"></button></span></p>
+    <p><small>습도</small><output id="oH">114%</output><span class="nudge"><button tabindex="-1" aria-label="습도 올리기"></button><button tabindex="-1" aria-label="습도 내리기"></button></span></p></div>
+  <p id="tell"></p>
+  <div id="plot"><canvas id="map"></canvas>
+    <label class="far">온도<input id="iT" type="range" min="-32" max="-1" step="0.5" value="-15"></label>
+    <label class="far">습도<input id="iE" type="range" min="76" max="224" step="1" value="111"></label>
+    <span id="tap">눌러서 온도와 습도를 고른다</span><span id="cloud">구름 속 공기</span><span id="even">습도 100% 아래에서는 줄어든다</span></div>
+  <button id="drift" aria-pressed="true">구름에 맡기기</button>
+</section>
+<section id="time" aria-label="자라 온 시간">
+  <button id="play" aria-label="멈추기"></button>
+  <div id="track"><canvas id="strip"></canvas><input id="iN" class="far" type="range" min="0" max="1000" value="0" aria-label="자라 온 과정 되감기"></div>
+  <button id="rate" aria-label="세 배 빠르게" aria-pressed="false">3배</button>
+  <button id="fresh">새 눈송이</button>
+</section>
+<p id="size"><b id="oS"></b><span id="oW"></span></p>
+<div id="scale" aria-hidden="true"><i></i><span></span></div>
+<button id="skip" hidden>건너뛰기</button>
+<dialog id="about" tabindex="-1" aria-label="무엇을 계산했나"><!--ABOUT--><form method="dialog"><button>닫기</button></form></dialog>
+<div id="sorry" hidden></div>
+<script>/*JS*/</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+// 온도와 습도만 바꿔 키운 결정의 모양과 자라는 빠르기를 발표된 실험 기록과 견준다.
+// 기준: K. G. Libbrecht, "Snow Crystals"(arXiv:1910.06389) 형태 지도(그림 10.1), 영하 15도 나뭇가지 끝 속도(그림 3.24), 영하 5도 바늘 속도(그림 8.7), 영하 5도 습도별 모양(그림 4.20)
+import fs from 'node:fs'; import path from 'node:path'; import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'; import { ok, end, root } from './tool.mjs'; import { grower, CELL } from '../src/grow.js'; import { sigmaOf, humidityIce, cloudExcess } from '../src/climate.js';
+const half = h => { const s = h >> 15 ? -1 : 1, e = h >> 10 & 31, m = h & 1023; return s * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024); };
+// 모양을 이름이 아니라 치수로 잰다: 길쭉한 정도, 육각형을 채운 정도, 끝에서 파인 깊이
+async function measure({ t, e, size = 170, dry }) {
+  const g = await grower(fs.readFileSync(path.join(root, 'src/flake.wasm')), 460); g.reset(1, t, e); const big = () => Math.max(g.tip, g.peak); while (big() < size && g.tick(t, e)); const s0 = [big(), g.sec]; if (dry) { const v = g.vol, r = g.tip; for (let i = 0; i < 40; i++) g.tick(t, dry); return { before: v, after: g.vol, tip0: r, tip1: g.tip }; }
+  while (big() < size + 60 && g.tick(t, e)); const m = g.map(200), tip = g.tip, sink = half(m.m0[(5 * m.NU + 5) * 4 + 2]); return { long: g.peak / tip, fill: g.x.stat(8) / (3 * tip * tip + 3 * tip + 1), hollow: sink / g.peak, speed: (big() - s0[0]) * CELL * 1e6 / (g.sec - s0[1]), tip, peak: g.peak };
+}
+if (!isMainThread) { for (const c of workerData) parentPort.postMessage([c.id, await measure(c)]); process.exit(0); }
+const kind = m => m.long > 1.3 ? (m.hollow > .12 ? (m.long > 7 ? '바늘' : '속 빈 기둥') : '기둥') : m.long > .55 ? '뭉툭한 기둥' : m.fill > .93 ? '판' : m.fill > .55 ? '갈라진 판' : '나뭇가지';
+const book = [[-2, .08, '판', '갈라진 판'], [-2, .22, '나뭇가지', '갈라진 판'], [-5.5, .18, '바늘'], [-8, .11, '속 빈 기둥'], [-7.5, .04, '기둥'], [-8, .015, '뭉툭한 기둥', '기둥'], [-14, .04, '판'], [-15, .10, '갈라진 판', '판'], [-16.5, .17, '갈라진 판'], [-15, .26, '나뭇가지'], [-25, .055, '판', '뭉툭한 기둥'], [-26, .12, '기둥', '속 빈 기둥'], [-32, .09, '기둥', '속 빈 기둥']];
+const cases = [...book.map(([t, e], i) => ({ id: 'b' + i, t, e, size: t === -15 && e > .2 || t === -2 && e > .2 ? 240 : 150 })), ...[.04, .08, .13, .2, .3].map((e, i) => ({ id: 'w' + i, t: -15, e, size: 200 })), ...[-2, -5.5, -15, -30].map((t, i) => ({ id: 's' + i, t, e: .1, size: 120 })), ...[.12, .2].map((e, i) => ({ id: 'v' + i, t: -15, e, size: 330 })), { id: 'n0', t: -5, e: .17, size: 300 }, { id: 'd0', t: -15, e: .15, size: 120, dry: -.1 }, { id: 'd1', t: -5, e: .12, size: 90, dry: -.1 }];
+const R = {}; const N = 5, bins = Array.from({ length: N }, () => []); cases.sort((a, b) => (b.size + (b.e < .06 ? 200 : 0)) - (a.size + (a.e < .06 ? 200 : 0))).forEach((c, i) => bins[i % N].push(c)); await Promise.all(bins.map(b => new Promise((f, no) => { const w = new Worker(new URL(import.meta.url), { workerData: b }); w.on('message', ([k, v]) => R[k] = v); w.on('error', no); w.on('exit', f); })));
+book.forEach(([t, e, ...want], i) => { const m = R['b' + i], k = kind(m); ok(`영하 ${-t}도 습도 ${humidityIce(e, t).toFixed(0)}% → ${want.join(' 또는 ')}`, want.includes(k), `${k} · 길쭉함 ${m.long.toFixed(2)} 채움 ${m.fill.toFixed(2)} 파임 ${m.hollow.toFixed(2)}`); });
+const s = [0, 1, 2, 3].map(i => R['s' + i].long); ok('같은 습도에서 온도만 내리면 판 → 기둥 → 판 → 기둥으로 바뀐다', s[0] < .5 && s[1] > 1.3 && s[2] < .2 && s[3] > 1.1, s.map(x => x.toFixed(2)).join(' → '));
+const f = [0, 1, 2, 3, 4].map(i => R['w' + i].fill); ok('영하 15도에서 습할수록 성글게 갈라진다', f.every((x, i) => !i || x <= f[i - 1] + .025) && f[0] > .95 && f[4] < .5, f.map(x => x.toFixed(2)).join(' → '));
+for (const [k, t, e, c, what] of [['v0', -15, .12, 5, '나뭇가지 끝'], ['v1', -15, .2, 5, '나뭇가지 끝'], ['n0', -5, .17, 10, '바늘 끝']]) { const want = c * sigmaOf(e, t), v = R[k].speed; ok(`영하 ${-t}도 ${what}이 자라는 빠르기가 실측의 절반에서 두 배 사이`, v > want / 2 && v < want * 2, `계산 ${v.toFixed(2)} 실측 ${want.toFixed(2)} µm/초`); }
+for (const k of ['d0', 'd1']) ok('습도가 100%보다 낮으면 줄어든다', R[k].after < R[k].before * .97 && R[k].tip1 < R[k].tip0, `부피 ${(100 * R[k].after / R[k].before).toFixed(0)}%, 반지름 ${R[k].tip0} → ${R[k].tip1}`);
+end();

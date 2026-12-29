@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>한 장</title><style>body{margin:0;background:#000}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import { grower } from '/src/grow.js'; import { Ice, turned } from '/src/ice.js'; import { weather } from '/src/weather.js';
+// o: { size, R, seed, plan: [[온도, 습도(g/m³), 걸음 수 또는 "끝 반지름"], ...], width, spp, view }
+window.make = async o => {
+  const c = document.getElementById('c'); [c.width, c.height] = o.size; const ice = window.ice ||= new Ice(c); let t0 = performance.now(); const key = JSON.stringify([o.plan, o.R, o.seed, o.sky, o.till]);
+  const g = window.gr ||= await grower(await (await fetch('/src/flake.wasm')).arrayBuffer(), o.R || 600);
+  if (window.key !== key) { g.reset(o.seed || 1, o.plan[0][0], o.plan[0][1]); if (o.sky) { const at = weather(o.sky); for (let i = 0; i < (o.till || 2000); i++) if (!g.tick(...at(i))) break; } else for (const [t, e, n] of o.plan) { const till = typeof n === 'string' ? +n : 0; for (let i = 0; till ? Math.max(g.tip, g.peak) < till : i < n; i++) if (!g.tick(t, e)) break; } window.key = key; }
+  const t1 = performance.now(), m = g.map(o.width || 1100), t2 = performance.now(); ice.load(m); ice.target(...o.size); ice.n = 0; const v = { ...o.view }; if (v.turn) v.rot = turned(...v.turn); v.wide ??= Math.max(m.half, m.peak * 1.15);
+  for (let n = 0; n < (o.spp || 64); n += 4) { ice.add(v, 4); const p = new Float32Array(4); ice.g.readPixels(0, 0, 1, 1, ice.g.RGBA, ice.g.FLOAT, p); } const t3 = performance.now(); ice.show(o.post);
+  return { tip: g.tip, peak: g.peak, steps: g.count, min: g.sec / 60, grow: t1 - t0, map: t2 - t1, trace: t3 - t2, split: m.split, err: ice.g.getError(), png: c.toDataURL('image/png').slice(22) };
+};
+</script>
